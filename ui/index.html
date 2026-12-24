@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clipdeck</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <h1>Clipdeck</h1>
+      <span class="tag">clips for slides</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab is-active" data-tab="download" aria-selected="true">Download</button>
+      <button role="tab" class="tab" data-tab="convert" aria-selected="false">Convert</button>
+    </nav>
+    <div class="tools">
+      <ul class="deps" id="deps" aria-label="Tool status"></ul>
+      <button class="ghost" id="update-btn" title="Update yt-dlp to the latest version">Update yt-dlp</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden>
+    <p id="banner-text"></p>
+    <button class="primary small" id="install-btn">Install missing tools</button>
+  </div>
+
+  <main class="grid">
+    <section class="panel" id="panel-download">
+      <h2 class="display">Paste a link<span class="dot">.</span></h2>
+      <p class="lede">A YouTube video or playlist. You'll get files that drop straight into PowerPoint and Keynote.</p>
+
+      <form class="url" id="url-form" autocomplete="off">
+        <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" required />
+        <button class="primary" id="fetch-btn" type="submit">Fetch</button>
+      </form>
+
+      <div id="preview" class="preview" hidden></div>
+
+      <div class="options" id="options" hidden>
+        <div class="row">
+          <span class="label">Output</span>
+          <div class="seg" id="mode">
+            <button data-v="video" class="is-on">Video</button>
+            <button data-v="audio">Audio</button>
+          </div>
+        </div>
+        <div class="row" id="row-res">
+          <span class="label">Quality</span>
+          <div class="seg chips" id="height">
+            <button data-v="">Best</button>
+            <button data-v="2160">4K</button>
+            <button data-v="1440">1440</button>
+            <button data-v="1080" class="is-on">1080</button>
+            <button data-v="720">720</button>
+            <button data-v="480">480</button>
+            <button data-v="360">360</button>
+          </div>
+        </div>
+        <div class="row" id="row-audio" hidden>
+          <span class="label">Format</span>
+          <div class="seg" id="afmt">
+            <button data-v="m4a" class="is-on">M4A</button>
+            <button data-v="mp3">MP3</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Save to</span>
+          <button class="path" id="dir-btn" title="Change folder"><span id="dir"></span><em>Change</em></button>
+        </div>
+        <p class="hint" id="format-hint"></p>
+        <button class="primary wide" id="download-btn">Add to queue <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-convert" hidden>
+      <h2 class="display">Drop a video<span class="dot">.</span></h2>
+      <p class="lede">Any file — MOV, MKV, WebM, AVI, HEVC, 10-bit — becomes an H.264 / AAC MP4 that plays everywhere. Originals are never touched.</p>
+
+      <button class="drop" id="drop">
+        <span class="drop-icon" aria-hidden="true"></span>
+        <strong>Drop files here</strong>
+        <span>or click to browse</span>
+      </button>
+
+      <div class="options">
+        <div class="row">
+          <span class="label">Save to</span>
+          <div class="seg" id="cdest">
+            <button data-v="same" class="is-on">Next to original</button>
+            <button data-v="dir">Download folder</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="queue">
+      <div class="queue-head">
+        <h3>Queue</h3>
+        <span class="count" id="count">empty</span>
+        <button class="ghost small" id="clear-btn" hidden>Clear finished</button>
+      </div>
+      <ol id="queue-list" class="queue-list"></ol>
+      <p class="empty" id="empty">Nothing here yet. Fetch a link or drop a file to get started.</p>
+    </aside>
+  </main>
+
+  <div class="dropveil" id="dropveil" hidden><span>Release to convert</span></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -122,3 +122,9 @@ Distinctive but simple: warm off-black canvas, cream text, single accent (signal
 
 - [ ] Step 1: README: what it does, setup (`scripts\setup.ps1` / `scripts/setup.sh`), run (`cargo tauri dev`), build (`cargo tauri build`), format notes, legal note (public videos, respect ToS/copyright).
 - [ ] Step 2: Commit `docs: README`.
+
+### Task 9 (added 2026-12-24 at user request): Convert existing local videos
+
+- Backend command `convert_file(id, path, out_dir: Option<String>) -> Result<String,String>`: probes with ffprobe, re-encodes to H.264/AAC (or remuxes when already compatible) into `<stem> (converted).mp4` (`.m4a` for audio-only input). Never overwrites the source.
+- UI: "Convert" tab with file picker (multi-select) + drag-and-drop; items join the same queue with progress from `ffmpeg -progress pipe:1`.
+- Tests: probe parsing, ffmpeg arg building (copy vs encode vs audio-only), ffmpeg progress parsing, output naming.
