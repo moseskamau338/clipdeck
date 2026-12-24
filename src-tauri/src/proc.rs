@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::process::Stdio;
 use std::sync::Mutex;
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
@@ -57,6 +56,41 @@ pub fn command(bin: &str) -> Command {
     c
 }
 
+/// Splits a byte stream into lines on `\n` *or* `\r`. aria2c redraws its
+/// progress readout with bare `\r`, which `lines()` would never yield.
+#[derive(Default)]
+pub struct LineSplitter {
+    buf: Vec<u8>,
+}
+
+impl LineSplitter {
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+        let mut out = vec![];
+        for &b in bytes {
+            if b == b'\n' || b == b'\r' {
+                self.flush_into(&mut out);
+            } else {
+                self.buf.push(b);
+            }
+        }
+        out
+    }
+
+    pub fn finish(&mut self) -> Option<String> {
+        let mut out = vec![];
+        self.flush_into(&mut out);
+        out.pop()
+    }
+
+    fn flush_into(&mut self, out: &mut Vec<String>) {
+        let line = String::from_utf8_lossy(&self.buf).into_owned();
+        self.buf.clear();
+        if !line.trim().is_empty() {
+            out.push(line);
+        }
+    }
+}
+
 /// Runs a process, feeding every stdout/stderr line to `on_line`.
 /// On failure returns the last few output lines as the error.
 pub async fn run(
@@ -85,8 +119,19 @@ pub async fn run(
     for reader in [Box::new(out) as Box<dyn tokio::io::AsyncRead + Unpin + Send>, Box::new(err)] {
         let tx = tx.clone();
         tokio::spawn(async move {
-            let mut lines = BufReader::new(reader).lines();
-            while let Ok(Some(l)) = lines.next_line().await {
+            use tokio::io::AsyncReadExt;
+            let mut reader = reader;
+            let mut splitter = LineSplitter::default();
+            let mut buf = [0u8; 8192];
+            while let Ok(n) = reader.read(&mut buf).await {
+                if n == 0 {
+                    break;
+                }
+                for l in splitter.push(&buf[..n]) {
+                    let _ = tx.send(l);
+                }
+            }
+            if let Some(l) = splitter.finish() {
                 let _ = tx.send(l);
             }
         });
@@ -130,5 +175,24 @@ pub async fn output(bin: &str, args: &[&str]) -> Result<String, String> {
         let err = String::from_utf8_lossy(&o.stderr);
         let out = String::from_utf8_lossy(&o.stdout);
         Err(format!("{}{}", err.trim(), out.trim()).trim().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LineSplitter;
+
+    #[test]
+    fn splits_aria2_carriage_return_readouts() {
+        let mut s = LineSplitter::default();
+        let mut got = s.push(b"[download] Destination: a.mp4\n\r          \r[#7a2728 144KiB/614KiB(23%) CN:1 DL:126KiB ETA:3s]\r[#7a2");
+        got.extend(s.push(b"728 614KiB/614KiB(100%) CN:1 DL:126KiB]CDPROG|100.0%\r\npartial"));
+        got.extend(s.finish());
+        assert_eq!(got, vec![
+            "[download] Destination: a.mp4",
+            "[#7a2728 144KiB/614KiB(23%) CN:1 DL:126KiB ETA:3s]",
+            "[#7a2728 614KiB/614KiB(100%) CN:1 DL:126KiB]CDPROG|100.0%",
+            "partial",
+        ]);
     }
 }
