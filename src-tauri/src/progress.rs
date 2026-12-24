@@ -71,16 +71,38 @@ fn field(x: &str) -> Option<String> {
 }
 
 pub fn parse_progress(line: &str) -> Option<Progress> {
-    let rest = line.trim().strip_prefix(PROGRESS_PREFIX)?.strip_prefix('|')?;
-    let mut p = rest.split('|');
-    let percent = p
-        .next()
-        .and_then(field)
-        .and_then(|x| x.trim_end_matches('%').trim().parse().ok());
+    if let Some(i) = line.find(PROGRESS_PREFIX) {
+        let rest = line[i + PROGRESS_PREFIX.len()..].strip_prefix('|')?;
+        let mut p = rest.split('|');
+        let percent = p
+            .next()
+            .and_then(field)
+            .and_then(|x| x.trim_end_matches('%').trim().parse().ok());
+        return Some(Progress {
+            percent,
+            speed: p.next().and_then(field),
+            eta: p.next().and_then(field),
+        });
+    }
+    parse_aria2(line)
+}
+
+/// `[#61dea6 45MiB/162MiB(27%) CN:16 DL:1.0MiB ETA:1m54s]`
+fn parse_aria2(line: &str) -> Option<Progress> {
+    let body = line.trim().strip_prefix("[#")?.split(']').next()?;
+    let percent = body
+        .split_once('(')
+        .and_then(|(_, r)| r.split_once("%)"))
+        .and_then(|(n, _)| n.parse().ok());
+    let token = |k: &str| {
+        body.split_whitespace()
+            .find_map(|t| t.strip_prefix(k))
+            .map(str::to_string)
+    };
     Some(Progress {
         percent,
-        speed: p.next().and_then(field),
-        eta: p.next().and_then(field),
+        speed: token("DL:").map(|s| format!("{s}/s")),
+        eta: token("ETA:"),
     })
 }
 
@@ -110,6 +132,22 @@ mod tests {
     fn progress_ignores_other_lines() {
         assert_eq!(parse_progress("[youtube] foo: Downloading webpage"), None);
         assert_eq!(parse_progress(""), None);
+    }
+
+    #[test]
+    fn progress_from_aria2() {
+        let p = parse_progress("[#61dea6 45MiB/162MiB(27%) CN:16 DL:1.0MiB ETA:1m54s]").unwrap();
+        assert_eq!(p.percent, Some(27.0));
+        assert_eq!(p.speed.as_deref(), Some("1.0MiB/s"));
+        assert_eq!(p.eta.as_deref(), Some("1m54s"));
+        let q = parse_progress("[#397542 512KiB/614KiB(83%) CN:1 DL:128KiB]").unwrap();
+        assert_eq!(q.eta, None);
+    }
+
+    #[test]
+    fn progress_template_after_aria2_output() {
+        let p = parse_progress("[#397542 512KiB/614KiB(83%) CN:1 DL:128KiB]CDPROG|100.0%|95.65KiB/s|NA").unwrap();
+        assert_eq!(p.percent, Some(100.0));
     }
 
     #[test]

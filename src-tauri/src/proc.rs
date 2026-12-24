@@ -96,7 +96,8 @@ pub async fn run(
     let mut tail: VecDeque<String> = VecDeque::new();
     while let Some(line) = rx.recv().await {
         on_line(&line);
-        if !line.starts_with(crate::args::PROGRESS_PREFIX) && !line.contains('=') || line.contains("ERROR") {
+        let is_noise = crate::progress::parse_progress(&line).is_some() || line.contains('=');
+        if !is_noise || line.contains("ERROR") {
             tail.push_back(line);
             if tail.len() > 6 {
                 tail.pop_front();
