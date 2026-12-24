@@ -67,3 +67,15 @@ cargo test           # unit tests
 
 Only download content you have the right to use. Respect YouTube's Terms of
 Service and copyright.
+
+## License
+
+[Apache-2.0](LICENSE). yt-dlp, FFmpeg, Deno and aria2 are downloaded separately and keep their own licenses.
+
+## Install with winget
+
+```powershell
+winget install MosesKamau.Clipdeck
+```
+
+This works once the package is accepted into [winget-pkgs](https://github.com/microsoft/winget-pkgs).

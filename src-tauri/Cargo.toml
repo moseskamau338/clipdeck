@@ -3,6 +3,7 @@ name = "clipdeck"
 version = "0.1.0"
 description = "Download YouTube videos ready for PowerPoint & Keynote"
 edition = "2021"
+license = "Apache-2.0"
 
 [lib]
 name = "clipdeck_lib"
