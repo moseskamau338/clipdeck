@@ -17,7 +17,19 @@ video files into clips that **just work in PowerPoint and Keynote**.
 Built with [Tauri 2](https://tauri.app) (Rust), [yt-dlp](https://github.com/yt-dlp/yt-dlp),
 [FFmpeg](https://ffmpeg.org) and, optionally, [aria2](https://aria2.github.io).
 
-## Setup
+## Install (users)
+
+Download the installer from [Releases](https://github.com/moseskamau338/clipdeck/releases)
+and run it. On first launch, click **Install missing tools**. Clipdeck then
+downloads portable copies of yt-dlp, Deno, FFmpeg and (on Windows) aria2 into
+`%LOCALAPPDATA%\Clipdeck\bin` (macOS: `~/Library/Application Support/Clipdeck/bin`,
+Linux: `~/.local/share/Clipdeck/bin`). This needs no admin rights. If a download
+fails, it falls back to winget, Homebrew or apt/dnf/pacman.
+
+The installers aren't code-signed yet, so Windows SmartScreen may warn you.
+Choose **More info → Run anyway**.
+
+## Setup (developers)
 
 The setup scripts install everything you need: Rust, the platform's WebView
 prerequisites, yt-dlp, FFmpeg, aria2 and the Tauri CLI.

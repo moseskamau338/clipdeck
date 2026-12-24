@@ -27,16 +27,85 @@ pub fn check_deps() -> deps::DepStatus {
     deps::status()
 }
 
+fn missing_tools() -> Vec<&'static str> {
+    [("yt-dlp", "yt-dlp"), ("deno", "deno"), ("ffmpeg", "ffmpeg"), ("ffprobe", "ffmpeg"), ("aria2c", "aria2c")]
+        .into_iter()
+        .filter(|(bin, _)| !deps::which(bin))
+        .map(|(_, tool)| tool)
+        .fold(vec![], |mut v, t| {
+            if !v.contains(&t) { v.push(t); }
+            v
+        })
+}
+
+fn system_tool(name: &str) -> String {
+    // Use Windows' bundled bsdtar/curl (they handle .zip), not e.g. Git's GNU tar.
+    if cfg!(windows) {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        format!("{root}\\System32\\{name}.exe")
+    } else {
+        name.into()
+    }
+}
+
+fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if let Some(f) = find_file(&p, name) { return Some(f); }
+        } else if p.file_name().is_some_and(|n| n == name) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+async fn fetch_portable(f: &deps::Fetch, dest: &Path) -> Result<(), String> {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!("clipdeck-dl-{nanos}"));
+    let extract = tmp.join("x");
+    std::fs::create_dir_all(&extract).map_err(|e| e.to_string())?;
+    let file = tmp.join(if f.url.ends_with(".tar.xz") { "pkg.tar.xz" } else if f.is_archive() { "pkg.zip" } else { "pkg" });
+    let result = async {
+        let file_s = file.display().to_string();
+        proc::output(&system_tool("curl"), &["-fsSL", "--retry", "2", "-o", &file_s, &f.url]).await?;
+        if f.is_archive() {
+            proc::output(&system_tool("tar"), &["-xf", &file_s, "-C", &extract.display().to_string()]).await?;
+        }
+        for bin in &f.bins {
+            let src = if f.is_archive() {
+                find_file(&extract, bin).ok_or_else(|| format!("{bin} not found in {}", f.url))?
+            } else {
+                file.clone()
+            };
+            let to = dest.join(bin);
+            std::fs::copy(&src, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+        Ok(())
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+}
+
 #[tauri::command]
 pub async fn install_deps() -> Result<deps::DepStatus, String> {
     deps::refresh_path();
-    let s = deps::status();
-    let mut missing = vec![];
-    if !s.ytdlp { missing.push("yt-dlp"); }
-    if !s.ffmpeg { missing.push("ffmpeg"); }
-    if !s.aria2 { missing.push("aria2c"); }
+    let dest = deps::tools_dir();
+    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
     let mut errors = vec![];
-    for cmd in deps::install_commands(&s.os, deps::linux_pm(), &missing) {
+    for f in deps::portable_downloads(std::env::consts::OS, std::env::consts::ARCH, &missing_tools()) {
+        if let Err(e) = fetch_portable(&f, &dest).await {
+            errors.push(e);
+        }
+    }
+    let missing = missing_tools();
+    for cmd in deps::install_commands(std::env::consts::OS, deps::linux_pm(), &missing) {
         let args: Vec<&str> = cmd[1..].iter().map(String::as_str).collect();
         if let Err(e) = proc::output(&cmd[0], &args).await {
             errors.push(e);
